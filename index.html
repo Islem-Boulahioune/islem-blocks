@@ -32,6 +32,7 @@ button.on{outline:3px solid var(--k2)}
 dialog{background:var(--bg);color:var(--ink);border:2px solid var(--ink);border-radius:10px;max-height:80vh;width:80%}
 #themes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}
 #medals{margin-bottom:10px;line-height:1.9}
+#score,#best{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -39,19 +40,19 @@ dialog{background:var(--bg);color:var(--ink);border:2px solid var(--ink);border-
 </head>
 <body>
 <main>
-<h1 dir="ltr">Islem Blocks <small>v4</small></h1>
+<h1 dir="ltr">Islem Blocks <small>v8</small></h1>
 <div id="top"><span>الرقم القياسي: <b id="best">0</b></span><span id="score">0</span><button id="new">من الأول</button></div>
 <div id="bar"><button id="ham"></button><button id="swp"></button><button id="set">⚙️ الإعدادات</button></div>
-<div id="info">أعلى كومبو: <b id="bc">0</b> · المستوى <b id="lv">1</b></div>
+<div id="info">أعلى كومبو: <b id="bc">0</b> · المستوى <b id="lv">1</b><div id="cb" style="font-weight:800;min-height:1.4em"></div></div>
 <div id="board"></div><div id="toast"></div>
 <dialog id="dlg"><h3>الثامات</h3><div id="themes"></div><h3>جوائزي</h3><div id="medals"></div><button id="close">إغلاق</button></dialog>
-<div id="over" role="status">ما بقاتش بلاصة! اضغط «من الأول» وعاود.</div>
+<div id="over" role="status">محصور! الحل موجود، فكر في الترتيب.<br><button id="undo">↩️ عاود الجولة</button></div>
 <div id="tray"></div>
 </main>
 <script>
 const N=8,$=id=>document.getElementById(id),K=[0,1,2,3,4].map(i=>`var(--k${i})`);
 const S=['1','11','111','1111','11111','1/1','1/1/1','1/1/1/1','11/11','111/111/111','10/11','01/11','11/10','11/01','100/100/111','001/001/111','111/100/100','111/001/001','111/010','010/111','110/011','011/110'].map(s=>s.split('/').flatMap((r,y)=>[...r].flatMap((v,x)=>+v?[[x,y]]:[])));
-let g,score,best=0,hand,drag,combo;
+let g,score,best=0,hand,drag,combo,left=0;
 try{best=+localStorage.zellij||0}catch(e){}
 const cells=[...Array(64)].map(()=>$('board').appendChild(document.createElement('div')));
 const fits=(p,x,y)=>p.s.every(([a,b])=>x+a>=0&&x+a<N&&y+b>=0&&y+b<N&&!g[(y+b)*N+x+a]);
@@ -63,7 +64,7 @@ function paint(ghost){
   if(seen[i]===key)return;
   seen[i]=key;c.className=cls;c.style.setProperty('--k',k);
  });
- $('score').textContent!=score&&($('score').textContent=score);$('best').textContent!=best&&($('best').textContent=best);
+ const f=v=>String(v).replace(/\B(?=(\d{3})+$)/g,'\u00a0');$('score').textContent=f(score);$('best').textContent=f(best);
 }
 function shape(p,size){
  const d=document.createElement('div');d.className='piece';
@@ -93,11 +94,11 @@ function end(e){
  if(!drag||e.pointerId!==drag.id)return;
  const {at,p,el}=drag;el.remove();drag=null;let gone=[];
  if(at&&e.type==='pointerup'){
-  p.s.forEach(([a,b])=>g[(at.y+b)*N+at.x+a]=p.k);score+=p.s.length;
+  p.s.forEach(([a,b])=>g[(at.y+b)*N+at.x+a]=p.k);const mul=Math.min(10,1+(score/2000|0)*.5);score+=Math.round(p.s.length*10*mul);
   const lines=[];
   for(let i=0;i<N;i++){const row=[...Array(N)].map((_,j)=>i*N+j),col=row.map((_,j)=>j*N+i);for(const l of[row,col])if(l.every(k=>g[k]))lines.push(l)}
   gone=[...new Set(lines.flat())].map(k=>[k,g[k]]);gone.forEach(([k])=>g[k]=0);
-  combo=lines.length?combo+1:0;score+=lines.length*10*lines.length*Math.max(combo,1);
+  if(lines.length){combo++;left=3;score+=Math.round(lines.length**2*100*(1+(combo-1)*.5)*mul)}else if(combo&&--left<=0){combo=0;0}
   reward(lines.length);
   hand[hand.indexOf(p)]=null;
   if(!hand.some(Boolean))deal();
@@ -114,9 +115,54 @@ function end(e){
 function check(){
  const ok=hand.some(p=>p&&cells.some((_,i)=>fits(p,i%N,i/N|0)));
  $('over').style.display=ok?'none':'block';
- $('over').textContent=tools.h||tools.s?'ما بقاتش بلاصة! استعمل 🔨 ولا 🔄، ولا ابدا من الأول.':'خلاص اللعبة! اضغط «من الأول».';
 }
-function deal(){hand=[0,1,2].map(()=>({s:S[Math.random()*S.length|0],k:K[Math.random()*K.length|0]}))}
+//SOLVER
+const P=new Map(S.map(s=>{const out=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++){let lo=0,hi=0,ok=true;for(const[a,b]of s){const X=x+a,Y=y+b;if(X>7||Y>7){ok=false;break}if(Y<4)lo|=1<<(Y*8+X);else hi|=1<<((Y-4)*8+X)}if(ok)out.push([lo,hi])}return[s,out]}));
+let budget,snap;
+function clearBits(l,h){
+ let cl=0,ch=0;
+ for(let y=0;y<4;y++){const m=255<<(y*8);if((l&m)===m)cl|=m;if((h&m)===m)ch|=m}
+ for(let x=0;x<8;x++){const m=0x01010101<<x;if((l&m)===m&&(h&m)===m){cl|=m;ch|=m}}
+ return[l&~cl,h&~ch];
+}
+function solve(lo,hi,list){
+ if(!list.length)return true;
+ for(let i=0;i<list.length;i++){
+  const rest=list.filter((_,j)=>j!==i);
+  for(const[a,b]of P.get(list[i])){
+   if((lo&a)||(hi&b))continue;
+   if(--budget<0)return false;
+   const[l,h]=clearBits(lo|a,hi|b);
+   if(solve(l,h,rest))return true;
+  }
+ }
+ return false;
+}
+function pick(){
+ let lo=0,hi=0,n=0;
+ g.forEach((v,i)=>{if(v){n++;if(i<32)lo|=1<<i;else hi|=1<<(i-32)}});
+ const hard=n>24&&Math.random()<.4;let easy;
+ for(let t=0;t<60;t++){
+  const set=[0,1,2].map(()=>S[Math.random()*S.length|0]);
+  budget=20000;
+  if(!solve(lo,hi,set))continue;
+  const blocked=set.some(s=>P.get(s).every(([a,b])=>(lo&a)||(hi&b)));
+  if(!hard||blocked)return set;
+  easy=easy||set;
+ }
+ return easy||[S[0],S[0],S[0]];
+}
+//END
+function deal(){
+ hand=pick().map(s=>({s,k:K[Math.random()*K.length|0]}));
+ snap={g:[...g],hand:[...hand],score,combo,left,tools:{...tools}};
+}
+function undo(){
+ if(drag)return;
+ g=[...snap.g];hand=[...snap.hand];({score,combo,left}=snap);tools={...snap.tools};hammer=false;
+ tray();hud();paint();check();
+}
+$('undo').onclick=undo;
 const T=`زليج,#e8eef2,#10324a,#c5d3dc,#dbe5eb,#1f7a8c,#c0392b,#d99a06,#2e8b57,#6c4ab6
 ليل,#10121f,#eef,#1c1f33,#272b47,#4cc9f0,#f72585,#ffd166,#06d6a0,#9b5de5
 صحرا,#f4e3c1,#4a2c12,#dcc394,#ead6ac,#a0522d,#d2691e,#8b6914,#6b8e23,#b03a2e
@@ -140,17 +186,17 @@ function setTheme(i){
 T.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t[0];$('themes').append(b);b.onclick=()=>setTheme(i)});
 function hud(){
  $('ham').textContent='🔨 '+tools.h;$('swp').textContent='🔄 '+tools.s;$('ham').className=hammer?'on':'';
- $('bc').textContent=bc;$('lv').textContent=1+(score/500|0);
+ $('bc').textContent=bc;$('lv').textContent=1+(score/2000|0);
+ $('cb').textContent=combo?`🔥 ×${combo} ${'❤️'.repeat(left)}`:'';
 }
 function say(t){$('toast').textContent=t;$('toast').animate([{opacity:0,transform:'scale(.3)'},{opacity:1,transform:'scale(1.15)',offset:.25},{opacity:1,transform:'scale(1)',offset:.8},{opacity:0,transform:'translateY(-40px)'}],1300)}
 function reward(n){
  const msg=[];
  if(combo>bc){bc=combo;put('islemCombo',bc)}
- const m=M.filter(a=>a[0]===combo)[0];
- if(m){score+=combo*50;msg.push(m[1]+' +'+combo*50)}else if(combo>1)msg.push('كومبو ×'+combo);
- if(combo&&combo%3===0){tools.h++;msg.push('+🔨')}
- if(n>=2){tools.s++;msg.push('+🔄')}
- if(n&&!g.some(Boolean)){score+=300;setTheme(theme+1);msg.push('✨ تفجير كامل!')}
+ const m=combo>12?M[combo%M.length]:M.filter(a=>a[0]===combo)[0];
+ if(!n){}else if(m){score+=combo*100;msg.push(m[1]+' +'+combo*100)}
+ if(n&&combo%100===0){tools.h++;tools.s++;msg.push('+🔨 +🔄')}
+ if(n&&!g.some(Boolean)){score+=2000;setTheme(theme+1);msg.push('✨ تفجير كامل!')}
  if(msg.length)say(msg.join(' '));
  if(n&&navigator.vibrate)navigator.vibrate(30*n);
 }

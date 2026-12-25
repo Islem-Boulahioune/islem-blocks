@@ -15,9 +15,9 @@ h1{margin:0;font-size:1.5rem}
 #top{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
 #score{font-size:2.2rem;font-weight:800}
 #board,.piece{direction:ltr;display:grid;gap:3px}
-#board{grid-template-columns:repeat(8,1fr);background:var(--board);padding:6px;border-radius:6px}
+#board{contain:layout paint;grid-template-columns:repeat(8,1fr);background:var(--board);padding:6px;border-radius:6px}
 .c{aspect-ratio:1;background:var(--cell);border-radius:3px}
-.t{background:var(--k);box-shadow:inset 0 0 0 2px #fff5;background-image:conic-gradient(from 45deg,#fff3 25%,#0000 0 50%,#0002 0 75%,#0000 0)}
+.t{background:var(--k);box-shadow:inset 0 0 0 2px #fff5;}
 .c.ghost{opacity:.5}
 #tray{display:grid;grid-template-columns:repeat(3,1fr);height:130px;margin-top:14px;direction:ltr}
 .slot{display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
@@ -33,7 +33,7 @@ button{font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius
 </head>
 <body>
 <main>
-<h1 dir="ltr">Islem Blocks</h1>
+<h1 dir="ltr">Islem Blocks <small>v2</small></h1>
 <div id="top"><span>الرقم القياسي: <b id="best">0</b></span><span id="score">0</span><button id="new">من الأول</button></div>
 <div id="board"></div>
 <div id="over" role="status">ما بقاتش بلاصة! اضغط «من الأول» وعاود.</div>
@@ -46,10 +46,15 @@ let g,score,best=0,hand,drag,combo;
 try{best=+localStorage.zellij||0}catch(e){}
 const cells=[...Array(64)].map(()=>$('board').appendChild(document.createElement('div')));
 const fits=(p,x,y)=>p.s.every(([a,b])=>x+a>=0&&x+a<N&&y+b>=0&&y+b<N&&!g[(y+b)*N+x+a]);
+const seen=[];
 function paint(ghost){
- cells.forEach((c,i)=>{c.className='c'+(g[i]?' t':'');c.style.setProperty('--k',g[i]||'')});
- if(ghost)ghost.p.s.forEach(([a,b])=>{const c=cells[(ghost.y+b)*N+ghost.x+a];c.className='c t ghost';c.style.setProperty('--k',ghost.p.k)});
- $('score').textContent=score;$('best').textContent=best;
+ const on=new Map(ghost?ghost.p.s.map(([a,b])=>[(ghost.y+b)*N+ghost.x+a,ghost.p.k]):[]);
+ cells.forEach((c,i)=>{
+  const k=on.get(i)||g[i]||'',cls='c'+(k?' t':'')+(on.has(i)?' ghost':''),key=cls+k;
+  if(seen[i]===key)return;
+  seen[i]=key;c.className=cls;c.style.setProperty('--k',k);
+ });
+ $('score').textContent!=score&&($('score').textContent=score);$('best').textContent!=best&&($('best').textContent=best);
 }
 function shape(p,size){
  const d=document.createElement('div');d.className='piece';
@@ -68,7 +73,7 @@ function tray(){
 }
 function move(e){
  if(!drag||e.pointerId!==drag.id)return;
- const {el,p,r,step,w,h,sx,sy}=drag,touch=e.pointerType!=='mouse',gain=touch?1.4:1;
+ const {el,p,r,step,w,h,sx,sy}=drag,touch=e.pointerType!=='mouse',gain=touch?1.6:1;
  const left=sx+(e.clientX-sx)*gain-w/2,top=sy+(e.clientY-sy)*gain-h/2-(touch?60:0);
  el.style.transform=`translate3d(${left}px,${top}px,0)`;
  const x=Math.round((left-r.left)/step),y=Math.round((top-r.top)/step),key=x+','+y;

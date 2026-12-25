@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Islem Blocks</title>
+<meta name="claude:search" content="لعبة ألغاز بالبلوكات بزخرفة الزليج. تسحب القطع إلى شبكة 8×8 وتمسح الصفوف والأعمدة الكاملة لجمع النقاط. Block puzzle game without ads.">
+<style>
+:root{color-scheme:light;--bg:#e8eef2;--ink:#10324a;--board:#c5d3dc;--cell:#dbe5eb;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d2233;--ink:#e8eef2;--board:#17364c;--cell:#1f4560}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d2233;--ink:#e8eef2;--board:#17364c;--cell:#1f4560}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+main{max-width:400px;margin:auto;padding:14px;text-align:center}
+h1{margin:0;font-size:1.5rem}
+#top{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
+#score{font-size:2.2rem;font-weight:800}
+#board,.piece{direction:ltr;display:grid;gap:3px}
+#board{grid-template-columns:repeat(8,1fr);background:var(--board);padding:6px;border-radius:6px}
+.c{aspect-ratio:1;background:var(--cell);border-radius:3px}
+.t{background:var(--k);box-shadow:inset 0 0 0 2px #fff5;background-image:conic-gradient(from 45deg,#fff3 25%,#0000 0 50%,#0002 0 75%,#0000 0)}
+.c.ghost{opacity:.5}
+#tray{display:grid;grid-template-columns:repeat(3,1fr);height:130px;margin-top:14px;direction:ltr}
+.slot{display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.piece i{border-radius:3px}
+#drag{position:fixed;left:0;top:0;direction:ltr;pointer-events:none;z-index:9;will-change:transform}
+#tray,#board{touch-action:none}
+#over{display:none;margin-top:8px;font-weight:700}
+button{font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:8px 14px}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#10324a">
+</head>
+<body>
+<main>
+<h1 dir="ltr">Islem Blocks</h1>
+<div id="top"><span>الرقم القياسي: <b id="best">0</b></span><span id="score">0</span><button id="new">من الأول</button></div>
+<div id="board"></div>
+<div id="over" role="status">ما بقاتش بلاصة! اضغط «من الأول» وعاود.</div>
+<div id="tray"></div>
+</main>
+<script>
+const N=8,$=id=>document.getElementById(id),K=['#1f7a8c','#c0392b','#d99a06','#2e8b57','#6c4ab6'];
+const S=['1','11','111','1111','11111','1/1','1/1/1','1/1/1/1','11/11','111/111/111','10/11','01/11','11/10','11/01','100/100/111','001/001/111','111/100/100','111/001/001','111/010','010/111','110/011','011/110'].map(s=>s.split('/').flatMap((r,y)=>[...r].flatMap((v,x)=>+v?[[x,y]]:[])));
+let g,score,best=0,hand,drag,combo;
+try{best=+localStorage.zellij||0}catch(e){}
+const cells=[...Array(64)].map(()=>$('board').appendChild(document.createElement('div')));
+const fits=(p,x,y)=>p.s.every(([a,b])=>x+a>=0&&x+a<N&&y+b>=0&&y+b<N&&!g[(y+b)*N+x+a]);
+function paint(ghost){
+ cells.forEach((c,i)=>{c.className='c'+(g[i]?' t':'');c.style.setProperty('--k',g[i]||'')});
+ if(ghost)ghost.p.s.forEach(([a,b])=>{const c=cells[(ghost.y+b)*N+ghost.x+a];c.className='c t ghost';c.style.setProperty('--k',ghost.p.k)});
+ $('score').textContent=score;$('best').textContent=best;
+}
+function shape(p,size){
+ const d=document.createElement('div');d.className='piece';
+ const w=Math.max(...p.s.map(c=>c[0]))+1;
+ d.style.gridTemplateColumns=`repeat(${w},${size}px)`;d.style.gridAutoRows=size+'px';
+ p.s.forEach(([x,y])=>{const i=document.createElement('i');i.className='t';i.style.cssText=`grid-column:${x+1};grid-row:${y+1};--k:${p.k}`;d.append(i)});
+ return d;
+}
+function tray(){
+ $('tray').innerHTML='';
+ hand.forEach(p=>{const s=document.createElement('div');s.className='slot';$('tray').append(s);if(!p)return;s.append(shape(p,20));
+  s.onpointerdown=e=>{if(drag)return;const size=cells[0].offsetWidth,el=shape(p,size);el.id='drag';document.body.append(el);s.style.opacity=.2;
+   const r=cells[0].getBoundingClientRect();
+   drag={p,el,id:e.pointerId,r,step:cells[1].getBoundingClientRect().left-r.left,w:el.offsetWidth,h:el.offsetHeight,sx:e.clientX,sy:e.clientY,key:''};move(e)};
+ });
+}
+function move(e){
+ if(!drag||e.pointerId!==drag.id)return;
+ const {el,p,r,step,w,h,sx,sy}=drag,touch=e.pointerType!=='mouse',gain=touch?1.4:1;
+ const left=sx+(e.clientX-sx)*gain-w/2,top=sy+(e.clientY-sy)*gain-h/2-(touch?60:0);
+ el.style.transform=`translate3d(${left}px,${top}px,0)`;
+ const x=Math.round((left-r.left)/step),y=Math.round((top-r.top)/step),key=x+','+y;
+ if(key===drag.key)return;
+ drag.key=key;drag.at=fits(p,x,y)?{p,x,y}:null;paint(drag.at);
+}
+function end(e){
+ if(!drag||e.pointerId!==drag.id)return;
+ const {at,p,el}=drag;el.remove();drag=null;
+ if(at&&e.type==='pointerup'){
+  p.s.forEach(([a,b])=>g[(at.y+b)*N+at.x+a]=p.k);score+=p.s.length;
+  const lines=[];
+  for(let i=0;i<N;i++){const row=[...Array(N)].map((_,j)=>i*N+j),col=row.map((_,j)=>j*N+i);for(const l of[row,col])if(l.every(k=>g[k]))lines.push(l)}
+  lines.flat().forEach(k=>g[k]=0);
+  combo=lines.length?combo+1:0;score+=lines.length*10*lines.length*Math.max(combo,1);
+  hand[hand.indexOf(p)]=null;
+  if(!hand.some(Boolean))deal();
+  if(score>best){best=score;try{localStorage.zellij=best}catch(e){}}
+ }
+ paint();tray();check();
+}
+function check(){
+ const ok=hand.some(p=>p&&cells.some((_,i)=>fits(p,i%N,i/N|0)));
+ $('over').style.display=ok?'none':'block';
+}
+function deal(){hand=[0,1,2].map(()=>({s:S[Math.random()*S.length|0],k:K[Math.random()*K.length|0]}))}
+function start(){if(drag){drag.el.remove();drag=null}g=Array(64).fill(0);score=combo=0;deal();paint();tray();check()}
+addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+$('new').onclick=start;start();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>

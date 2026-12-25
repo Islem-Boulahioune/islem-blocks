@@ -26,6 +26,12 @@ h1{margin:0;font-size:1.5rem}
 #tray,#board{touch-action:none}
 #over{display:none;margin-top:8px;font-weight:700}
 button{font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:8px 14px}
+#bar{display:flex;gap:6px;justify-content:center}#info{margin:6px}
+button.on{outline:3px solid var(--k2)}
+#toast{position:fixed;top:35%;left:0;right:0;font-size:2.2rem;font-weight:900;pointer-events:none;opacity:0;text-shadow:0 2px 8px var(--bg);z-index:8}
+dialog{background:var(--bg);color:var(--ink);border:2px solid var(--ink);border-radius:10px;max-height:80vh;width:80%}
+#themes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}
+#medals{margin-bottom:10px;line-height:1.9}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -33,14 +39,17 @@ button{font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius
 </head>
 <body>
 <main>
-<h1 dir="ltr">Islem Blocks <small>v3</small></h1>
+<h1 dir="ltr">Islem Blocks <small>v4</small></h1>
 <div id="top"><span>الرقم القياسي: <b id="best">0</b></span><span id="score">0</span><button id="new">من الأول</button></div>
-<div id="board"></div>
+<div id="bar"><button id="ham"></button><button id="swp"></button><button id="set">⚙️ الإعدادات</button></div>
+<div id="info">أعلى كومبو: <b id="bc">0</b> · المستوى <b id="lv">1</b></div>
+<div id="board"></div><div id="toast"></div>
+<dialog id="dlg"><h3>الثامات</h3><div id="themes"></div><h3>جوائزي</h3><div id="medals"></div><button id="close">إغلاق</button></dialog>
 <div id="over" role="status">ما بقاتش بلاصة! اضغط «من الأول» وعاود.</div>
 <div id="tray"></div>
 </main>
 <script>
-const N=8,$=id=>document.getElementById(id),K=['#1f7a8c','#c0392b','#d99a06','#2e8b57','#6c4ab6'];
+const N=8,$=id=>document.getElementById(id),K=[0,1,2,3,4].map(i=>`var(--k${i})`);
 const S=['1','11','111','1111','11111','1/1','1/1/1','1/1/1/1','11/11','111/111/111','10/11','01/11','11/10','11/01','100/100/111','001/001/111','111/100/100','111/001/001','111/010','010/111','110/011','011/110'].map(s=>s.split('/').flatMap((r,y)=>[...r].flatMap((v,x)=>+v?[[x,y]]:[])));
 let g,score,best=0,hand,drag,combo;
 try{best=+localStorage.zellij||0}catch(e){}
@@ -89,10 +98,12 @@ function end(e){
   for(let i=0;i<N;i++){const row=[...Array(N)].map((_,j)=>i*N+j),col=row.map((_,j)=>j*N+i);for(const l of[row,col])if(l.every(k=>g[k]))lines.push(l)}
   gone=[...new Set(lines.flat())].map(k=>[k,g[k]]);gone.forEach(([k])=>g[k]=0);
   combo=lines.length?combo+1:0;score+=lines.length*10*lines.length*Math.max(combo,1);
+  reward(lines.length);
   hand[hand.indexOf(p)]=null;
   if(!hand.some(Boolean))deal();
-  if(score>best){best=score;try{localStorage.zellij=best}catch(e){}}
+  if(score>best){best=score;put('zellij',best)}
  }
+ hud();
  paint();tray();check();
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)gone.forEach(([k,col])=>cells[k].animate([
   {background:col,transform:'scale(1)',opacity:1},
@@ -103,9 +114,53 @@ function end(e){
 function check(){
  const ok=hand.some(p=>p&&cells.some((_,i)=>fits(p,i%N,i/N|0)));
  $('over').style.display=ok?'none':'block';
+ $('over').textContent=tools.h||tools.s?'ما بقاتش بلاصة! استعمل 🔨 ولا 🔄، ولا ابدا من الأول.':'خلاص اللعبة! اضغط «من الأول».';
 }
 function deal(){hand=[0,1,2].map(()=>({s:S[Math.random()*S.length|0],k:K[Math.random()*K.length|0]}))}
-function start(){if(drag){drag.el.remove();drag=null}g=Array(64).fill(0);score=combo=0;deal();paint();tray();check()}
+const T=`زليج,#e8eef2,#10324a,#c5d3dc,#dbe5eb,#1f7a8c,#c0392b,#d99a06,#2e8b57,#6c4ab6
+ليل,#10121f,#eef,#1c1f33,#272b47,#4cc9f0,#f72585,#ffd166,#06d6a0,#9b5de5
+صحرا,#f4e3c1,#4a2c12,#dcc394,#ead6ac,#a0522d,#d2691e,#8b6914,#6b8e23,#b03a2e
+بحر,#06283d,#dff6ff,#0b3c5d,#12507a,#47b5ff,#00c9a7,#ffd56b,#ff7b89,#b4a5ff
+غابة,#122b1d,#e6f4e0,#1d3f2b,#28533a,#7bc950,#f2a541,#e4572e,#4fb0a5,#d8d174
+حلوى,#ffe5ec,#5a1846,#ffc2d1,#ffd6e0,#ff5d8f,#845ec2,#ff9671,#0089ba,#2eb872
+نيون,#000,#fff,#111,#222,#0ff,#f0f,#ff0,#0f0,#f60
+غروب,#2d1b4e,#ffe8d6,#43296b,#553686,#ff6b6b,#ffa94d,#ffd43b,#f06595,#74c0fc
+ثلج,#f5fbff,#1b3a5b,#d6eaf8,#e8f4fc,#3498db,#5dade2,#1abc9c,#8e7cc3,#2c6fbb
+بركان,#1a0a08,#ffe0d0,#331410,#4a1d17,#ff4500,#ff8c00,#ffc300,#c70039,#900c3f
+فضاء,#0b0c2a,#e0e7ff,#171a45,#222660,#7c83fd,#c084fc,#22d3ee,#fb7185,#facc15
+ذهب,#1c1a14,#ffe9a8,#2e2a1e,#403a28,#d4af37,#f0d060,#b8860b,#cd7f32,#c0c0c0`.split('\n').map(s=>s.split(','));
+const M=[[2,'👏 مليح'],[3,'🔥 هايل'],[5,'💪 وحش'],[8,'👑 أسطورة'],[12,'🚀 خارق']];
+const get=(k,d)=>{try{return+localStorage[k]||d}catch(e){return d}},put=(k,v)=>{try{localStorage[k]=v}catch(e){}};
+let theme=get('islemTheme',0)%T.length,bc=get('islemCombo',0),tools,hammer;
+function setTheme(i){
+ theme=i%T.length;put('islemTheme',theme);
+ ['bg','ink','board','cell','k0','k1','k2','k3','k4'].forEach((n,j)=>document.documentElement.style.setProperty('--'+n,T[theme][j+1]));
+ [...$('themes').children].forEach((b,j)=>b.className=j===theme?'on':'');
+}
+T.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t[0];$('themes').append(b);b.onclick=()=>setTheme(i)});
+function hud(){
+ $('ham').textContent='🔨 '+tools.h;$('swp').textContent='🔄 '+tools.s;$('ham').className=hammer?'on':'';
+ $('bc').textContent=bc;$('lv').textContent=1+(score/500|0);
+}
+function say(t){$('toast').textContent=t;$('toast').animate([{opacity:0,transform:'scale(.3)'},{opacity:1,transform:'scale(1.15)',offset:.25},{opacity:1,transform:'scale(1)',offset:.8},{opacity:0,transform:'translateY(-40px)'}],1300)}
+function reward(n){
+ const msg=[];
+ if(combo>bc){bc=combo;put('islemCombo',bc)}
+ const m=M.filter(a=>a[0]===combo)[0];
+ if(m){score+=combo*50;msg.push(m[1]+' +'+combo*50)}else if(combo>1)msg.push('كومبو ×'+combo);
+ if(combo&&combo%3===0){tools.h++;msg.push('+🔨')}
+ if(n>=2){tools.s++;msg.push('+🔄')}
+ if(n&&!g.some(Boolean)){score+=300;setTheme(theme+1);msg.push('✨ تفجير كامل!')}
+ if(msg.length)say(msg.join(' '));
+ if(n&&navigator.vibrate)navigator.vibrate(30*n);
+}
+function save(){if(score>best){best=score;put('zellij',best)}hud();paint();check()}
+$('ham').onclick=()=>{hammer=!hammer&&tools.h>0;hud()};
+$('swp').onclick=()=>{if(!tools.s||drag)return;tools.s--;deal();tray();save()};
+$('board').onclick=e=>{const i=cells.indexOf(e.target);if(!hammer||!g[i])return;g[i]=0;tools.h--;hammer=false;save()};
+$('set').onclick=()=>{$('medals').innerHTML=M.map(([n,t])=>(bc>=n?'✅ ':'🔒 ')+t+' (كومبو '+n+')').join('<br>');$('dlg').showModal()};
+$('close').onclick=()=>$('dlg').close();
+function start(){tools={h:1,s:1};hammer=false;if(drag){drag.el.remove();drag=null}g=Array(64).fill(0);score=combo=0;deal();setTheme(theme);hud();paint();tray();check()}
 addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
 $('new').onclick=start;start();
 </script>

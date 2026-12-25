@@ -40,13 +40,13 @@ dialog{background:var(--bg);color:var(--ink);border:2px solid var(--ink);border-
 </head>
 <body>
 <main>
-<h1 dir="ltr">Islem Blocks <small>v8</small></h1>
+<h1 dir="ltr">Islem Blocks <small>v11</small></h1>
 <div id="top"><span>الرقم القياسي: <b id="best">0</b></span><span id="score">0</span><button id="new">من الأول</button></div>
 <div id="bar"><button id="ham"></button><button id="swp"></button><button id="set">⚙️ الإعدادات</button></div>
 <div id="info">أعلى كومبو: <b id="bc">0</b> · المستوى <b id="lv">1</b><div id="cb" style="font-weight:800;min-height:1.4em"></div></div>
 <div id="board"></div><div id="toast"></div>
 <dialog id="dlg"><h3>الثامات</h3><div id="themes"></div><h3>جوائزي</h3><div id="medals"></div><button id="close">إغلاق</button></dialog>
-<div id="over" role="status">محصور! الحل موجود، فكر في الترتيب.<br><button id="undo">↩️ عاود الجولة</button></div>
+<div id="over" role="status"><span id="msg"></span><br><button id="undo">↩️ عاود الجولة</button></div>
 <div id="tray"></div>
 </main>
 <script>
@@ -94,11 +94,11 @@ function end(e){
  if(!drag||e.pointerId!==drag.id)return;
  const {at,p,el}=drag;el.remove();drag=null;let gone=[];
  if(at&&e.type==='pointerup'){
-  p.s.forEach(([a,b])=>g[(at.y+b)*N+at.x+a]=p.k);const mul=Math.min(10,1+(score/2000|0)*.5);score+=Math.round(p.s.length*10*mul);
+  p.s.forEach(([a,b])=>g[(at.y+b)*N+at.x+a]=p.k);const mul=Math.min(3,1+(score/10000|0)*.25);score+=Math.round(p.s.length*2*mul);
   const lines=[];
   for(let i=0;i<N;i++){const row=[...Array(N)].map((_,j)=>i*N+j),col=row.map((_,j)=>j*N+i);for(const l of[row,col])if(l.every(k=>g[k]))lines.push(l)}
   gone=[...new Set(lines.flat())].map(k=>[k,g[k]]);gone.forEach(([k])=>g[k]=0);
-  if(lines.length){combo++;left=3;score+=Math.round(lines.length**2*100*(1+(combo-1)*.5)*mul)}else if(combo&&--left<=0){combo=0;0}
+  if(lines.length){combo++;left=3;score+=Math.round([0,100,300,600,1000,1500,2100][lines.length]*(1+Math.min(combo-1,36)*.25)*mul)}else if(combo&&--left<=0){combo=0;0}
   reward(lines.length);
   hand[hand.indexOf(p)]=null;
   if(!hand.some(Boolean))deal();
@@ -115,10 +115,12 @@ function end(e){
 function check(){
  const ok=hand.some(p=>p&&cells.some((_,i)=>fits(p,i%N,i/N|0)));
  $('over').style.display=ok?'none':'block';
+ $('msg').textContent=tries?'محصور! فكر في الترتيب وعاود.':tools.h||tools.s?'كملو المحاولات! استعمل 🔨 ولا 🔄.':'خسرت! اضغط «من الأول».';
+ $('undo').style.display=tries?'':'none';$('undo').textContent=`↩️ عاود الجولة (${tries})`;
 }
 //SOLVER
 const P=new Map(S.map(s=>{const out=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++){let lo=0,hi=0,ok=true;for(const[a,b]of s){const X=x+a,Y=y+b;if(X>7||Y>7){ok=false;break}if(Y<4)lo|=1<<(Y*8+X);else hi|=1<<((Y-4)*8+X)}if(ok)out.push([lo,hi])}return[s,out]}));
-let budget,snap;
+let budget,snap,tries;
 function clearBits(l,h){
  let cl=0,ch=0;
  for(let y=0;y<4;y++){const m=255<<(y*8);if((l&m)===m)cl|=m;if((h&m)===m)ch|=m}
@@ -158,8 +160,8 @@ function deal(){
  snap={g:[...g],hand:[...hand],score,combo,left,tools:{...tools}};
 }
 function undo(){
- if(drag)return;
- g=[...snap.g];hand=[...snap.hand];({score,combo,left}=snap);tools={...snap.tools};hammer=false;
+ if(drag||!tries)return;
+ tries--;g=[...snap.g];hand=[...snap.hand];({score,combo,left}=snap);tools={...snap.tools};hammer=false;
  tray();hud();paint();check();
 }
 $('undo').onclick=undo;
@@ -186,7 +188,7 @@ function setTheme(i){
 T.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t[0];$('themes').append(b);b.onclick=()=>setTheme(i)});
 function hud(){
  $('ham').textContent='🔨 '+tools.h;$('swp').textContent='🔄 '+tools.s;$('ham').className=hammer?'on':'';
- $('bc').textContent=bc;$('lv').textContent=1+(score/2000|0);
+ $('bc').textContent=bc;$('lv').textContent=1+(score/10000|0);
  $('cb').textContent=combo?`🔥 ×${combo} ${'❤️'.repeat(left)}`:'';
 }
 function say(t){$('toast').textContent=t;$('toast').animate([{opacity:0,transform:'scale(.3)'},{opacity:1,transform:'scale(1.15)',offset:.25},{opacity:1,transform:'scale(1)',offset:.8},{opacity:0,transform:'translateY(-40px)'}],1300)}
@@ -194,9 +196,9 @@ function reward(n){
  const msg=[];
  if(combo>bc){bc=combo;put('islemCombo',bc)}
  const m=combo>12?M[combo%M.length]:M.filter(a=>a[0]===combo)[0];
- if(!n){}else if(m){score+=combo*100;msg.push(m[1]+' +'+combo*100)}
+ if(!n){}else if(m){score+=combo*50;msg.push(m[1]+' +'+combo*50)}
  if(n&&combo%100===0){tools.h++;tools.s++;msg.push('+🔨 +🔄')}
- if(n&&!g.some(Boolean)){score+=2000;setTheme(theme+1);msg.push('✨ تفجير كامل!')}
+ if(n&&!g.some(Boolean)){score+=1000;setTheme(theme+1);msg.push('✨ تفجير كامل!')}
  if(msg.length)say(msg.join(' '));
  if(n&&navigator.vibrate)navigator.vibrate(30*n);
 }
@@ -206,7 +208,7 @@ $('swp').onclick=()=>{if(!tools.s||drag)return;tools.s--;deal();tray();save()};
 $('board').onclick=e=>{const i=cells.indexOf(e.target);if(!hammer||!g[i])return;g[i]=0;tools.h--;hammer=false;save()};
 $('set').onclick=()=>{$('medals').innerHTML=M.map(([n,t])=>(bc>=n?'✅ ':'🔒 ')+t+' (كومبو '+n+')').join('<br>');$('dlg').showModal()};
 $('close').onclick=()=>$('dlg').close();
-function start(){tools={h:1,s:1};hammer=false;if(drag){drag.el.remove();drag=null}g=Array(64).fill(0);score=combo=0;deal();setTheme(theme);hud();paint();tray();check()}
+function start(){tries=3;tools={h:1,s:1};hammer=false;if(drag){drag.el.remove();drag=null}g=Array(64).fill(0);score=combo=0;deal();setTheme(theme);hud();paint();tray();check()}
 addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
 $('new').onclick=start;start();
 </script>

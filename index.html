@@ -33,7 +33,7 @@ button{font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius
 </head>
 <body>
 <main>
-<h1 dir="ltr">Islem Blocks <small>v2</small></h1>
+<h1 dir="ltr">Islem Blocks <small>v3</small></h1>
 <div id="top"><span>الرقم القياسي: <b id="best">0</b></span><span id="score">0</span><button id="new">من الأول</button></div>
 <div id="board"></div>
 <div id="over" role="status">ما بقاتش بلاصة! اضغط «من الأول» وعاود.</div>
@@ -82,18 +82,23 @@ function move(e){
 }
 function end(e){
  if(!drag||e.pointerId!==drag.id)return;
- const {at,p,el}=drag;el.remove();drag=null;
+ const {at,p,el}=drag;el.remove();drag=null;let gone=[];
  if(at&&e.type==='pointerup'){
   p.s.forEach(([a,b])=>g[(at.y+b)*N+at.x+a]=p.k);score+=p.s.length;
   const lines=[];
   for(let i=0;i<N;i++){const row=[...Array(N)].map((_,j)=>i*N+j),col=row.map((_,j)=>j*N+i);for(const l of[row,col])if(l.every(k=>g[k]))lines.push(l)}
-  lines.flat().forEach(k=>g[k]=0);
+  gone=[...new Set(lines.flat())].map(k=>[k,g[k]]);gone.forEach(([k])=>g[k]=0);
   combo=lines.length?combo+1:0;score+=lines.length*10*lines.length*Math.max(combo,1);
   hand[hand.indexOf(p)]=null;
   if(!hand.some(Boolean))deal();
   if(score>best){best=score;try{localStorage.zellij=best}catch(e){}}
  }
  paint();tray();check();
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)gone.forEach(([k,col])=>cells[k].animate([
+  {background:col,transform:'scale(1)',opacity:1},
+  {background:'#fff',transform:'scale(1.2)',opacity:1,offset:.3},
+  {background:col,transform:'scale(0) rotate(90deg)',opacity:0}
+ ],{duration:420,delay:(k%N+(k/N|0))*18,easing:'ease-in',fill:'backwards'}));
 }
 function check(){
  const ok=hand.some(p=>p&&cells.some((_,i)=>fits(p,i%N,i/N|0)));
